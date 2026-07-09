@@ -2,6 +2,16 @@ import os
 from datetime import timedelta
 
 
+def _sqlalchemy_settings():
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        return database_url, {}
+
+    return "postgresql+pg8000://", {
+        "creator": __import__("app.utils.cloudsql", fromlist=["getconn"]).getconn
+    }
+
+
 class Config:
     SECRET_KEY = os.getenv('SECRET_KEY')
     JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY')
@@ -9,10 +19,7 @@ class Config:
     DB_PASS = os.getenv("DB_PASS")
     DB_NAME = os.getenv("DB_NAME")
     INSTANCE = os.getenv("INSTANCE_CONNECTION_NAME")
-    SQLALCHEMY_DATABASE_URI = "postgresql+pg8000://"
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        "creator": __import__("app.utils.cloudsql", fromlist=["getconn"]).getconn
-    }
+    SQLALCHEMY_DATABASE_URI, SQLALCHEMY_ENGINE_OPTIONS = _sqlalchemy_settings()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SESSION_TYPE = 'filesystem'
     JWT_COOKIE_SECURE = True

@@ -13,9 +13,14 @@ class RaceRepositoryImpl(RaceRepositoryInterface):
 
         results_response = self.ergast.get_race_results(season=season, round=round)
 
-        race_info_response = self.ergast.get_race_schedule(season=season, round=round)
+        schedule_df = self.ergast.get_race_schedule(season=season)
+        matching_race = schedule_df[schedule_df['round'] == round]
+        if matching_race.empty:
+            return {
+                "error": f"Race not found for season={season}, round={round}"
+            }
 
-        schedule_first_row = race_info_response.iloc[0]
+        schedule_first_row = matching_race.iloc[0]
 
         results_df = results_response.content[0]
         if results_df.empty:

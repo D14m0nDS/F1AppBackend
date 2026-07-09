@@ -5,12 +5,56 @@ from fastf1.ergast import Ergast
 
 from app.models.driver_model import Driver
 from app.models.driver_standings_model import DriverStandings
+from app.models.result_model import Result
 from app.repositories.driver_repository import DriverRepositoryInterface
 
 
 class DriverRepositoryImpl(DriverRepositoryInterface):
     def __init__(self):
         self.ergast = Ergast()
+
+    def _get_driver_season_results(self, season: int, driver_id: str, driver_info) -> list[dict]:
+        results = []
+        try:
+            schedule = self.ergast.get_race_schedule(season=season)
+        except Exception:
+            return results
+
+        driver_name = f"{driver_info['givenName']} {driver_info['familyName']}"
+        constructor_id = driver_info['constructorIds'][0]
+        constructor_name = driver_info['constructorNames'][0]
+
+        for _, race_row in schedule.iterrows():
+            rnd = int(race_row['round'])
+            try:
+                race_results = self.ergast.get_race_results(season=season, round=rnd).content[0]
+            except Exception:
+                continue
+
+            driver_row = race_results[race_results['driverId'] == driver_id]
+            if driver_row.empty:
+                continue
+
+            row = driver_row.iloc[0]
+            race_id = race_row.get('raceId') or f"{season}-{rnd}"
+            finish_time = row.get('totalRaceTime', None)
+            if pd.isna(finish_time):
+                finish_time = None
+
+            position_raw = row.get('position', None)
+            results.append(Result(
+                race_id=str(race_id),
+                driver_id=driver_id,
+                driver_name=driver_name,
+                constructor_id=constructor_id,
+                constructor_name=constructor_name,
+                position=float(position_raw) if position_raw and not pd.isna(position_raw) else None,
+                points=float(row.get('points', 0)),
+                time=str(finish_time) if finish_time else None,
+                status=row.get('status', 'Unknown'),
+            ).to_dict())
+
+        return results
 
     def find_by_id(self, driver_id: str) -> dict:
         try:
@@ -41,8 +85,8 @@ class DriverRepositoryImpl(DriverRepositoryInterface):
                 age=driver_age,
                 nationality=driver_info['driverNationality'],
                 headshot_url=headshot_url,
-                points = 0,
-                results = []
+                points=float(driver_info.get('points', 0)),
+                results=self._get_driver_season_results(current_year, driver_id, driver_info),
             ).to_dict()
 
 
